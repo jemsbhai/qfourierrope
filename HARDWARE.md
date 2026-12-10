@@ -13,9 +13,9 @@ max(0, 2*P(0) - 1) over the 12 coefficients for the decomposed form.
 | Pair | Exact | Mono, sim p=0.02 | Mono, hardware | Decomp, sim p=0.02 | Decomp, hardware |
 |---|---|---|---|---|---|
 | DNA identical | 1.0000 | 0.6123 | 0.3506 | 0.4191 | 0.2287 |
-| DNA 1 substitution | 0.7084 | 0.3797 | 0.2690 | 0.2686 | 0.1501 |
-| DNA 10 substitutions | 0.0129 | 0.0000 | 0.0122 | n/a | n/a |
-| benzene vs cyclohexane | 0.0000 | 0.0135 | 0.0000 | n/a | n/a |
+| DNA 1 substitution | 0.7084 | 0.4263 | 0.2690 | 0.3033 | 0.1501 |
+| DNA 10 substitutions | 0.0129 | 0.0083 | 0.0122 | n/a | n/a |
+| benzene vs cyclohexane | 0.0000 | 0.0000 | 0.0000 | n/a | n/a |
 
 ## Reading
 
