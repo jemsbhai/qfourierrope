@@ -29,7 +29,7 @@ from pathlib import Path
 import numpy as np
 
 from exp_dedup import N_A, N_B, N_DUP, RECORD_LEN, SEED, load_genome, overlap_matrix, sample_records
-from gpu_validate import SHOTS, make_simulator, run_pairs
+from gpu_validate import SHOTS, build_circuits, hardest_distinct_pairs, make_simulator, run_pairs
 from qfourierrope import spectral_angles
 
 
@@ -50,26 +50,30 @@ def main() -> None:
     for a, b in planted:
         is_dup[a, b] = True
 
-    masked = np.where(is_dup, -1.0, ov)
-    hardest_flat = np.argsort(masked.ravel())[::-1][:100]
-    hardest = [(int(a), int(b)) for a, b in np.array(np.unravel_index(hardest_flat, ov.shape)).T]
+    hardest = hardest_distinct_pairs(ov, is_dup, 100)
     assert not any(is_dup[a, b] for a, b in hardest), "a planted duplicate was selected"
     sel = [float(ov[a, b]) for a, b in hardest]
     print(f"selected 100 hardest distinct pairs: overlap min {min(sel):.4f} max {max(sel):.4f}")
 
     results: dict = {"shots": SHOTS, "workload": {"distinct_hardest": len(hardest)},
                      "note": "Corrected selection; supersedes distinct_hardest in gpu_validation_results.json."}
-    for label, noise_p in [("noiseless", 0.0), ("depolarizing_p_0.02", 0.02)]:
-        sim, device = make_simulator(noise_p)
-        results.setdefault("backend", device)
+    sims = {label: make_simulator(noise_p)
+            for label, noise_p in [("noiseless", 0.0), ("depolarizing_p_0.02", 0.02)]}
+    circuits = build_circuits(hardest, angles_a, angles_b, sims["noiseless"][0])
+    for label, (sim, backend) in sims.items():
         t0 = time.time()
-        measured = run_pairs(sim, hardest, angles_a, angles_b)
+        details = run_pairs(sim, circuits)
         exact = [float(ov[a, b]) for a, b in hardest]
-        results[label] = {"distinct_hardest": {
+        unc = np.array([d["measured_overlap_unclipped"] for d in details])
+        results[label] = {"backend": backend, "distinct_hardest": {
             "pairs": len(hardest),
             "measured_min": None,
-            "measured_max": float(np.max(measured)),
-            "mean_abs_error_vs_exact": float(np.mean(np.abs(np.array(measured) - np.array(exact)))),
+            "measured_max": float(np.max(unc)),
+            "mean_abs_error_vs_exact": float(np.mean(np.abs(unc - np.array(exact)))),
+            "pairs_detail": [
+                {"pair": [int(a), int(b)], "exact": float(e), **d}
+                for (a, b), e, d in zip(hardest, exact, details)
+            ],
         }, "seconds": round(time.time() - t0, 1)}
 
     Path(__file__).with_name("gpu_validation_hardest_fix.json").write_text(json.dumps(results, indent=2))

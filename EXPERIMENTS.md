@@ -174,3 +174,78 @@ against 0.6123 simulated), and the decomposed form is again worse than
 the monolithic form (0.2287), with per-coefficient P(0) uniformly
 0.932 to 0.949 showing the same compounding mechanism. No threshold is
 claimed; the phase-code question stands.
+
+## Addendum (2026-12-12): review fixes, Study 1 reproduction, Study 2 v2
+
+An external review of this repo (December 2026) found methodological
+defects in the circuit studies. The CPU-side fixes were made and the
+affected study rerun the same day; the GPU validation script was
+fixed in code only (its rerun is a separate, predetermined step).
+`REVIEW_FIXES.md` lists the review items, including corrections to
+ADVANTAGE.md that are recorded there as pending the author's decision
+(ADVANTAGE.md itself is unchanged).
+
+Study 1 reproduction: `exp_distribution.py`, rerun unchanged,
+reproduces every published number exactly (the output file is
+byte-identical): benzene vs pyridine 0.9230, independent pairs
+(n = 200) median 0.0000 / max 0.0303, and all substitution-ladder
+medians as tabulated above.
+
+Study 2 v2 (`exp_noise.py`, raw data `noise_results_v2.json`;
+`noise_results.json` untouched). What changed methodologically:
+
+- Each circuit is transpiled once, against the noiseless reference
+  simulator, and the identical transpiled circuit object is run
+  under both conditions. v1 transpiled separately per condition.
+- Estimates are reported unclipped with 95% intervals, computed from
+  raw counts that are stored in the output (Wilson interval on p0
+  for the monolithic arm; seeded parametric bootstrap over the
+  per-coefficient counts for the decomposed product). v1 clipped at
+  0, which biases a true-zero overlap upward by ~0.00623 at 4096
+  shots. The clipped estimator is still reported, labeled.
+- The decomposed arm runs at both budgets: 4096 shots per circuit
+  (v1's configuration; 49,152 shots per pair) and 341 per circuit
+  (4,092 per pair, total-budget matched to the monolithic 4,096).
+- The backend of each condition is recorded in the output, read from
+  the simulator object (this run: `aer_simulator_matrix_product_state`,
+  CPU, cuStateVec disabled, noise model present only in the p = 0.02
+  condition).
+
+Headline comparison at equal total budget (monolithic 4,096 shots;
+decomposed 341 x 12 = 4,092), unclipped estimates with 95% intervals:
+
+| Pair | Exact | Monolithic, noiseless | Decomposed, noiseless | Monolithic, p=0.02 | Decomposed, p=0.02 |
+|---|---|---|---|---|---|
+| DNA identical | 1.0000 | 1.0000 [0.9981, 1.0000] | 1.0000 [1.0000, 1.0000] | 0.6123 [0.5875, 0.6359] | 0.3788 [0.3212, 0.4425] |
+| DNA 1 substitution | 0.7084 | 0.7153 [0.6933, 0.7361] | 0.7036 [0.6398, 0.7716] | 0.4263 [0.3982, 0.4536] | 0.2921 [0.2424, 0.3442] |
+| DNA 10 substitutions | 0.0129 | 0.0283 [-0.0023, 0.0589] | 0.0105 [0.0003, 0.0227] | 0.0083 [-0.0223, 0.0389] | 0.0061 [0.0009, 0.0129] |
+| Benzene vs cyclohexane | 0.0000 | 0.0142 [-0.0165, 0.0448] | -0.0021 [-0.0147, 0.0084] | -0.0044 [-0.0350, 0.0262] | 0.0014 [-0.0034, 0.0066] |
+
+Findings:
+
+1. **v1's numbers reproduce exactly under the v2 pipeline.** At the
+   per-circuit-matched budget, every cell of the v1 table equals the
+   v2 clipped estimator (identical pair at p = 0.02: monolithic
+   0.6123, decomposed 0.4191; likewise for the other three pairs).
+   The fixed-basis change did not move the results, and v1/v2 are
+   directly comparable.
+2. **The v1 headline survives the tighter controls.** At equal total
+   shot budget under p = 0.02, the decomposed form remains well
+   below the monolithic form on the identical pair (0.3788 vs
+   0.6123, intervals disjoint) and on the 1-substitution pair
+   (0.2921 vs 0.4263). Decomposition still only compounds analog
+   error; the phase-code question stands.
+3. **The clipping bias is visible in the data.** Benzene vs
+   cyclohexane, monolithic at p = 0.02, has unclipped estimate
+   -0.0044 where v1 reported exactly 0.0000: the clipped floor was
+   hiding the sampling distribution of true-zero pairs, whose mean
+   under clipping is +0.00623 at 4096 shots.
+4. **Equalising the total budget widens the decomposed intervals**,
+   as expected from 341 rather than 4096 shots per coefficient
+   (1-substitution noiseless: [0.6398, 0.7716] total-matched vs
+   [0.7008, 0.7371] per-circuit-matched). Budget-matched comparisons
+   are the honest ones for any future version of this table.
+
+Regression tests for all four defects (selection indexing, estimator
+bias, per-condition backend recording, fixed-circuit gate identity)
+are in `tests/test_regressions.py`.
