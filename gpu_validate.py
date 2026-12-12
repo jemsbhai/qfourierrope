@@ -85,7 +85,11 @@ def main() -> None:
     is_dup = np.zeros_like(ov, dtype=bool)
     for a, b in planted:
         is_dup[a, b] = True
-    distinct_flat = np.dstack(np.unravel_index(np.argsort(ov[~is_dup].ravel())[::-1], ov.shape))[0]
+    # Mask duplicates in place (as exp_dedup.py does) so argsort indices stay
+    # in full-matrix coordinates. Boolean-mask indexing (ov[~is_dup]) shortens
+    # the array and shifts every later index, selecting the wrong pairs.
+    masked = np.where(is_dup, -1.0, ov)
+    distinct_flat = np.dstack(np.unravel_index(np.argsort(masked.ravel())[::-1], ov.shape))[0]
 
     dup_pairs = sorted(planted)
     rng2 = np.random.default_rng(SEED + 1)
